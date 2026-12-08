@@ -240,7 +240,6 @@ export default function App() {
           currentPath={location.pathname}
           onNavigate={navigate}
           lang={lang}
-          isAdminSignedIn={isAdminSignedIn}
         />
         <div className="flex-1">{renderPage()}</div>
         <Footer
@@ -249,6 +248,7 @@ export default function App() {
           onToggleLang={handleToggleLang}
           darkMode={darkMode}
           onToggleDark={() => setDarkMode((prev) => !prev)}
+          isAdminSignedIn={isAdminSignedIn}
         />
         <MobileBottomNav
           currentPath={location.pathname}

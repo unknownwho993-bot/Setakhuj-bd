@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Moon, Sun } from 'lucide-react';
+import { Globe, Moon, Shield, Sun } from 'lucide-react';
 import { copy } from '../lib/i18n';
 import { Language } from '../types/seatkhoj';
 
@@ -9,6 +9,7 @@ interface FooterProps {
   onToggleLang: () => void;
   darkMode: boolean;
   onToggleDark: () => void;
+  isAdminSignedIn: boolean;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -17,6 +18,7 @@ export const Footer: React.FC<FooterProps> = ({
   onToggleLang,
   darkMode,
   onToggleDark,
+  isAdminSignedIn,
 }) => {
   const t = copy[lang];
 
@@ -88,6 +90,20 @@ export const Footer: React.FC<FooterProps> = ({
               className="min-h-[38px] inline-flex items-center hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
               {t.navAbout}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/admin')}
+              className="min-h-[38px] inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-[#0B1F3A] dark:hover:text-white cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>
+                {isAdminSignedIn
+                  ? lang === 'bn'
+                    ? 'অ্যাডমিন প্যানেল'
+                    : 'Admin Panel'
+                  : t.navAdmin}
+              </span>
             </button>
           </div>
           <p>

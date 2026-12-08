@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -103,7 +102,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfoMsg, setAuthInfoMsg] = useState<string | null>(null);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -285,24 +283,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       case 'auth/wrong-password':
       case 'auth/user-not-found':
         return lang === 'bn'
-          ? 'ইমেইল বা পাসওয়ার্ড সঠিক নয়। পাসওয়ার্ড জানা না থাকলে নিচের "পাসওয়ার্ড রিসেট" বাটন ব্যবহার করুন।'
-          : 'Invalid email or password. Use "Forgot Password" below if you need to set or reset it.';
+          ? 'ইমেইল বা পাসওয়ার্ড সঠিক নয়। পাসওয়ার্ড রিসেট করতে নিচের "পাসওয়ার্ড ভুলে গেছেন?" বাটন ব্যবহার করুন।'
+          : 'Invalid email or password. Use "Forgot Password?" below if needed.';
       case 'auth/invalid-email':
         return lang === 'bn'
           ? 'অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা লিখুন।'
           : 'Please enter a valid email address.';
-      case 'auth/email-already-in-use':
-        return lang === 'bn'
-          ? 'এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট রয়েছে। "লগইন" মোডে গিয়ে পাসওয়ার্ড দিন অথবা "পাসওয়ার্ড রিসেট" করুন।'
-          : 'An account already exists with this email. Switch to Sign In or click Forgot Password.';
-      case 'auth/weak-password':
-        return lang === 'bn'
-          ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
-          : 'Password must be at least 6 characters long.';
       case 'auth/operation-not-allowed':
         return lang === 'bn'
-          ? 'Firebase Console থেকে Email/Password সাইন-ইন পদ্ধতি এখনো চালু করা হয়নি। Authentication > Sign-in method থেকে Email/Password চালু করুন।'
-          : 'Email/Password sign-in is not yet enabled in Firebase Console. Enable it under Authentication > Sign-in method.';
+          ? 'Firebase Console থেকে Email/Password সাইন-ইন পদ্ধতি চালু নেই।'
+          : 'Email/Password sign-in is not enabled in Firebase Console.';
       case 'auth/too-many-requests':
         return lang === 'bn'
           ? 'অতিরিক্ত চেষ্টার কারণে সাময়িকভাবে অনুরোধ বন্ধ রয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
@@ -346,28 +336,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
-    if (authMode === 'register' && loginPassword.length < 6) {
-      setAuthError(
-        lang === 'bn'
-          ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
-          : 'Password must be at least 6 characters.'
-      );
-      return;
-    }
-
     setAuthSubmitting(true);
     try {
-      if (authMode === 'login') {
-        await signInWithEmailAndPassword(auth, trimmedEmail, loginPassword);
-      } else {
-        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, loginPassword);
-        await sendEmailVerification(cred.user);
-        setAuthInfoMsg(
-          lang === 'bn'
-            ? 'অ্যাকাউন্ট তৈরি হয়েছে এবং আপনার ইমেইলে একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে।'
-            : 'Account created! A verification link has been sent to your email.'
-        );
-      }
+      await signInWithEmailAndPassword(auth, trimmedEmail, loginPassword);
     } catch (err) {
       setAuthError(mapAuthError(err));
     } finally {
@@ -523,43 +494,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               {lang === 'bn'
-                ? 'ইমেইল ও পাসওয়ার্ড অথবা অনুমোদিত Google অ্যাকাউন্ট দিয়ে ড্যাশবোর্ডে প্রবেশ করুন।'
-                : 'Sign in with your administrator email & password or authorized Google account.'}
+                ? 'অনুমোদিত অ্যাডমিন ইমেইল ও পাসওয়ার্ড দিয়ে ড্যাশবোর্ডে প্রবেশ করুন।'
+                : 'Sign in with your authorized administrator email & password.'}
             </p>
-          </div>
-
-          {/* Mode Toggle: Login vs Create Account */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthError(null);
-                setAuthInfoMsg(null);
-              }}
-              className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[40px] ${
-                authMode === 'login'
-                  ? 'bg-white dark:bg-slate-900 text-[#0B1F3A] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {lang === 'bn' ? 'লগইন করুন' : 'Sign In'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('register');
-                setAuthError(null);
-                setAuthInfoMsg(null);
-              }}
-              className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[40px] ${
-                authMode === 'register'
-                  ? 'bg-white dark:bg-slate-900 text-[#0B1F3A] dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {lang === 'bn' ? 'পাসওয়ার্ড সেট/নিবন্ধন' : 'Create Account'}
-            </button>
           </div>
 
           {authError && (
@@ -592,7 +529,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="rofiqkhan333bd@gmail.com"
+                  placeholder={lang === 'bn' ? 'অ্যাডমিন ইমেইল লিখুন' : 'Enter admin email'}
                   className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
                 />
               </div>
@@ -606,23 +543,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   {lang === 'bn' ? 'পাসওয়ার্ড' : 'Password'}
                 </label>
-                {authMode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={handlePasswordReset}
-                    disabled={authSubmitting}
-                    className="text-xs font-semibold text-[#1D4ED8] dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    {lang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন / সেট করুন' : 'Forgot / Set Password?'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handlePasswordReset}
+                  disabled={authSubmitting}
+                  className="text-xs font-semibold text-[#1D4ED8] dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  {lang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot Password?'}
+                </button>
               </div>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                  autoComplete="current-password"
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -647,13 +582,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
-                {authMode === 'login'
-                  ? lang === 'bn'
-                    ? 'ইমেইল ও পাসওয়ার্ড দিয়ে লগইন'
-                    : 'Sign In with Email & Password'
-                  : lang === 'bn'
-                    ? 'অ্যাডমিন অ্যাকাউন্ট তৈরি করুন'
-                    : 'Create Admin Account'}
+                {lang === 'bn' ? 'লগইন করুন' : 'Sign In'}
               </span>
             </button>
           </form>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, Shield, X } from 'lucide-react';
+import { Menu, Search, X } from 'lucide-react';
 import { copy } from '../lib/i18n';
 import { Language } from '../types/seatkhoj';
 
@@ -7,14 +7,12 @@ interface HeaderProps {
   currentPath: string;
   onNavigate: (path: string) => void;
   lang: Language;
-  isAdminSignedIn: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentPath,
   onNavigate,
   lang,
-  isAdminSignedIn,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const t = copy[lang];
@@ -78,11 +76,11 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => handleNav('/admin')}
+            onClick={() => handleNav('/')}
             className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] dark:bg-[#1D4ED8] rounded-lg hover:bg-[#132F54] dark:hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
           >
-            <Shield className="w-3.5 h-3.5" />
-            <span>{isAdminSignedIn ? (lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Dashboard') : t.navAdmin}</span>
+            <Search className="w-3.5 h-3.5" />
+            <span>{lang === 'bn' ? 'রোল খুঁজুন' : 'Find Center'}</span>
           </button>
 
           <button
@@ -120,16 +118,6 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             );
           })}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => handleNav('/admin')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3A] dark:bg-[#1D4ED8] rounded-xl min-h-[44px] active:scale-[0.99] transition-transform cursor-pointer"
-            >
-              <Shield className="w-4 h-4" />
-              <span>{isAdminSignedIn ? (lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Dashboard') : t.navAdmin}</span>
-            </button>
-          </div>
         </div>
       )}
     </header>
