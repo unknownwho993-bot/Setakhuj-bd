@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { readSheet } from 'read-excel-file/browser';
 import {
   AlertTriangle,
@@ -7,13 +15,18 @@ import {
   Database,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   FolderKanban,
+  KeyRound,
   Loader2,
   LogOut,
+  Mail,
   Megaphone,
   Plus,
+  RefreshCw,
   ScanText,
   Shield,
   Trash2,
@@ -60,6 +73,7 @@ interface AdminDashboardProps {
   user: User | null;
   lang: Language;
   onDataChanged: () => void;
+  onUserReloaded?: () => void;
 }
 
 type AdminTab = 'overview' | 'exams' | 'seat-plans' | 'categories' | 'announcements';
@@ -79,6 +93,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   lang,
   onDataChanged,
+  onUserReloaded,
 }) => {
   const isAuthorizedAdmin =
     Boolean(user?.emailVerified) &&
@@ -87,6 +102,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfoMsg, setAuthInfoMsg] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [verificationResending, setVerificationResending] = useState(false);
+  const [verificationChecking, setVerificationChecking] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -251,12 +274,174 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   }, [isAuthorizedAdmin, selectedExamId]);
 
+  const mapAuthError = (err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+
+    switch (code) {
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return lang === 'bn'
+          ? 'ইমেইল বা পাসওয়ার্ড সঠিক নয়। পাসওয়ার্ড জানা না থাকলে নিচের "পাসওয়ার্ড রিসেট" বাটন ব্যবহার করুন।'
+          : 'Invalid email or password. Use "Forgot Password" below if you need to set or reset it.';
+      case 'auth/invalid-email':
+        return lang === 'bn'
+          ? 'অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা লিখুন।'
+          : 'Please enter a valid email address.';
+      case 'auth/email-already-in-use':
+        return lang === 'bn'
+          ? 'এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট রয়েছে। "লগইন" মোডে গিয়ে পাসওয়ার্ড দিন অথবা "পাসওয়ার্ড রিসেট" করুন।'
+          : 'An account already exists with this email. Switch to Sign In or click Forgot Password.';
+      case 'auth/weak-password':
+        return lang === 'bn'
+          ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
+          : 'Password must be at least 6 characters long.';
+      case 'auth/operation-not-allowed':
+        return lang === 'bn'
+          ? 'Firebase Console থেকে Email/Password সাইন-ইন পদ্ধতি এখনো চালু করা হয়নি। Authentication > Sign-in method থেকে Email/Password চালু করুন।'
+          : 'Email/Password sign-in is not yet enabled in Firebase Console. Enable it under Authentication > Sign-in method.';
+      case 'auth/too-many-requests':
+        return lang === 'bn'
+          ? 'অতিরিক্ত চেষ্টার কারণে সাময়িকভাবে অনুরোধ বন্ধ রয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+          : 'Too many attempts. Please wait a few minutes and try again.';
+      case 'auth/popup-closed-by-user':
+        return lang === 'bn' ? 'সাইন-ইন পপআপ বন্ধ করা হয়েছে।' : 'Sign-in popup was closed.';
+      default:
+        return err instanceof Error
+          ? err.message
+          : lang === 'bn'
+            ? 'সাইন ইন ব্যর্থ হয়েছে।'
+            : 'Sign-in failed.';
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
+    setAuthInfoMsg(null);
+    setAuthSubmitting(true);
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'সাইন ইন ব্যর্থ হয়েছে।');
+      setAuthError(mapAuthError(err));
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleEmailPasswordAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthInfoMsg(null);
+
+    const trimmedEmail = loginEmail.trim();
+    if (!trimmedEmail || !loginPassword) {
+      setAuthError(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড উভয়ই লিখুন।'
+          : 'Please enter both email and password.'
+      );
+      return;
+    }
+
+    if (authMode === 'register' && loginPassword.length < 6) {
+      setAuthError(
+        lang === 'bn'
+          ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
+          : 'Password must be at least 6 characters.'
+      );
+      return;
+    }
+
+    setAuthSubmitting(true);
+    try {
+      if (authMode === 'login') {
+        await signInWithEmailAndPassword(auth, trimmedEmail, loginPassword);
+      } else {
+        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, loginPassword);
+        await sendEmailVerification(cred.user);
+        setAuthInfoMsg(
+          lang === 'bn'
+            ? 'অ্যাকাউন্ট তৈরি হয়েছে এবং আপনার ইমেইলে একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে।'
+            : 'Account created! A verification link has been sent to your email.'
+        );
+      }
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    setAuthError(null);
+    setAuthInfoMsg(null);
+    const trimmedEmail = loginEmail.trim();
+    if (!trimmedEmail) {
+      setAuthError(
+        lang === 'bn'
+          ? 'পাসওয়ার্ড রিসেট লিংক পেতে আগে উপরে আপনার অ্যাডমিন ইমেইল লিখুন।'
+          : 'Enter your admin email address above before requesting a password reset link.'
+      );
+      return;
+    }
+
+    setAuthSubmitting(true);
+    try {
+      await sendPasswordResetEmail(auth, trimmedEmail);
+      setAuthInfoMsg(
+        lang === 'bn'
+          ? `পাসওয়ার্ড সেট/রিসেট করার লিংক ${trimmedEmail} ইমেইলে পাঠানো হয়েছে (ইনবক্স বা স্প্যাম ফোল্ডার চেক করুন)।`
+          : `Password reset link sent to ${trimmedEmail}. Check your inbox or spam folder.`
+      );
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!user) return;
+    setAuthError(null);
+    setAuthInfoMsg(null);
+    setVerificationResending(true);
+    try {
+      await sendEmailVerification(user);
+      setAuthInfoMsg(
+        lang === 'bn'
+          ? `${user.email} ঠিকানায় নতুন ভেরিফিকেশন ইমেইল পাঠানো হয়েছে।`
+          : `Verification email resent to ${user.email}.`
+      );
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+    } finally {
+      setVerificationResending(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    if (!user) return;
+    setAuthError(null);
+    setAuthInfoMsg(null);
+    setVerificationChecking(true);
+    try {
+      await user.reload();
+      await user.getIdToken(true);
+      onUserReloaded?.();
+      if (!user.emailVerified) {
+        setAuthError(
+          lang === 'bn'
+            ? 'ইমেইল এখনো ভেরিফাই হয়নি। অনুগ্রহ করে ইনবক্স থেকে ভেরিফিকেশন লিংকে ক্লিক করে আবার চেষ্টা করুন।'
+            : 'Email is not verified yet. Please click the verification link in your inbox first.'
+        );
+      }
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+    } finally {
+      setVerificationChecking(false);
     }
   };
 
@@ -327,32 +512,235 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Sign-In Gate
   if (!user) {
     return (
-      <main className="max-w-md mx-auto px-4 py-16">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-5">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-[#0B1F3A] text-white flex items-center justify-center">
-            <Shield className="w-6 h-6" />
-          </div>
-          <div className="space-y-1.5">
+      <main className="max-w-md mx-auto px-4 py-10 sm:py-16">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-[#0B1F3A] text-white flex items-center justify-center">
+              <Shield className="w-6 h-6" />
+            </div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">
               {lang === 'bn' ? 'অ্যাডমিন লগইন' : 'Admin Dashboard Sign In'}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
               {lang === 'bn'
-                ? 'পরীক্ষা ও আসনবিন্যাস পরিচালনার জন্য অনুমোদিত Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।'
-                : 'Sign in with your authorized Google administrator account to manage exams and seat plans.'}
+                ? 'ইমেইল ও পাসওয়ার্ড অথবা অনুমোদিত Google অ্যাকাউন্ট দিয়ে ড্যাশবোর্ডে প্রবেশ করুন।'
+                : 'Sign in with your administrator email & password or authorized Google account.'}
             </p>
           </div>
+
+          {/* Mode Toggle: Login vs Create Account */}
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setAuthError(null);
+                setAuthInfoMsg(null);
+              }}
+              className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[40px] ${
+                authMode === 'login'
+                  ? 'bg-white dark:bg-slate-900 text-[#0B1F3A] dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {lang === 'bn' ? 'লগইন করুন' : 'Sign In'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('register');
+                setAuthError(null);
+                setAuthInfoMsg(null);
+              }}
+              className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer min-h-[40px] ${
+                authMode === 'register'
+                  ? 'bg-white dark:bg-slate-900 text-[#0B1F3A] dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {lang === 'bn' ? 'পাসওয়ার্ড সেট/নিবন্ধন' : 'Create Account'}
+            </button>
+          </div>
+
           {authError && (
-            <div className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 p-3 rounded-lg">
+            <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 p-3 rounded-xl leading-relaxed">
               {authError}
             </div>
           )}
+
+          {authInfoMsg && (
+            <div className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 p-3 rounded-xl leading-relaxed">
+              {authInfoMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleEmailPasswordAuth} className="space-y-3.5 text-left">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-email"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                {lang === 'bn' ? 'অ্যাডমিন ইমেইল' : 'Admin Email'}
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-email"
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="rofiqkhan333bd@gmail.com"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="admin-password"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  {lang === 'bn' ? 'পাসওয়ার্ড' : 'Password'}
+                </label>
+                {authMode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={handlePasswordReset}
+                    disabled={authSubmitting}
+                    className="text-xs font-semibold text-[#1D4ED8] dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    {lang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন / সেট করুন' : 'Forgot / Set Password?'}
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-11 pl-10 pr-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-2.5 px-4 bg-[#0B1F3A] hover:bg-[#132F54] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer min-h-[44px] flex items-center justify-center gap-2"
+            >
+              {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>
+                {authMode === 'login'
+                  ? lang === 'bn'
+                    ? 'ইমেইল ও পাসওয়ার্ড দিয়ে লগইন'
+                    : 'Sign In with Email & Password'
+                  : lang === 'bn'
+                    ? 'অ্যাডমিন অ্যাকাউন্ট তৈরি করুন'
+                    : 'Create Admin Account'}
+              </span>
+            </button>
+          </form>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+            <span className="shrink mx-3 text-xs text-slate-400 font-medium">
+              {lang === 'bn' ? 'অথবা' : 'OR'}
+            </span>
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+          </div>
+
           <button
             type="button"
             onClick={handleGoogleSignIn}
-            className="w-full py-3 px-4 bg-[#0B1F3A] hover:bg-[#132F54] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer min-h-[44px]"
+            disabled={authSubmitting}
+            className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold rounded-xl transition-colors cursor-pointer min-h-[44px]"
           >
-            {lang === 'bn' ? 'Google দিয়ে সাইন ইন করুন' : 'Sign In with Google'}
+            {lang === 'bn' ? 'Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন' : 'Continue with Google'}
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (
+    user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase() &&
+    !user.emailVerified
+  ) {
+    return (
+      <main className="max-w-lg mx-auto px-4 py-12 sm:py-16">
+        <div className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900 rounded-2xl p-6 sm:p-8 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1D4ED8] flex items-center justify-center">
+            <Mail className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+            {lang === 'bn' ? 'ইমেইল ভেরিফিকেশন প্রয়োজন' : 'Verify Your Admin Email'}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+            {lang === 'bn'
+              ? `নিরাপত্তার স্বার্থে ড্যাশবোর্ডে প্রবেশের আগে আপনার ইমেইল (${user.email}) ভেরিফাই করতে হবে। অনুগ্রহ করে ইনবক্স বা স্প্যাম ফোল্ডার থেকে ভেরিফিকেশন লিংকে ক্লিক করুন।`
+              : `Please verify your email (${user.email}) via the link sent to your inbox before accessing the Admin Dashboard.`}
+          </p>
+
+          {authError && (
+            <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 p-3 rounded-xl">
+              {authError}
+            </div>
+          )}
+          {authInfoMsg && (
+            <div className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 p-3 rounded-xl">
+              {authInfoMsg}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={handleRefreshVerification}
+              disabled={verificationChecking}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F3A] hover:bg-[#132F54] text-white text-sm font-semibold rounded-xl cursor-pointer min-h-[44px]"
+            >
+              {verificationChecking ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+              <span>{lang === 'bn' ? 'ভেরিফাই করেছি — রিফ্রেশ' : "I've Verified — Refresh"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={verificationResending}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold rounded-xl cursor-pointer min-h-[44px]"
+            >
+              {verificationResending && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{lang === 'bn' ? 'আবার ইমেইল পাঠান' : 'Resend Link'}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer pt-1"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{lang === 'bn' ? 'সাইন আউট' : 'Sign Out'}</span>
           </button>
         </div>
       </main>
@@ -375,7 +763,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => signOut(auth)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-semibold rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-semibold rounded-xl cursor-pointer min-h-[44px]"
           >
             <LogOut className="w-4 h-4" />
             <span>{lang === 'bn' ? 'সাইন আউট' : 'Sign Out'}</span>

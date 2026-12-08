@@ -44,6 +44,7 @@ export default function App() {
   });
 
   const [user, setUser] = useState<User | null>(null);
+  const [, setAuthTick] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [examinations, setExaminations] = useState<Examination[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -215,6 +216,7 @@ export default function App() {
           user={user}
           lang={lang}
           onDataChanged={loadPublicCatalog}
+          onUserReloaded={() => setAuthTick((t) => t + 1)}
         />
       );
     }
