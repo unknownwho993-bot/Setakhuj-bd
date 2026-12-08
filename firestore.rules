@@ -1,0 +1,309 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'rofiqkhan333bd@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAdminUser(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == adminId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['super_admin', 'admin', 'editor']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['slug', 'nameBn', 'nameEn', 'organizations', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'nameBn', 'nameEn', 'descriptionBn', 'descriptionEn', 'iconKey', 'organizations', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$')
+        && data.nameBn is string && data.nameBn.size() >= 2 && data.nameBn.size() <= 120
+        && data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 120
+        && (!('descriptionBn' in data) || (data.descriptionBn is string && data.descriptionBn.size() <= 400))
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 400))
+        && (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40))
+        && data.organizations is list && data.organizations.size() <= 20
+        && (data.organizations.size() == 0 || (data.organizations[0] is string && data.organizations[0].size() <= 120))
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamination(data) {
+      return data.keys().hasAll([
+          'slug', 'categoryId', 'categoryNameBn', 'categoryNameEn',
+          'organizationBn', 'organizationEn', 'titleBn', 'titleEn',
+          'status', 'isPublished', 'totalCenters', 'totalCandidates',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'categoryId', 'categoryNameBn', 'categoryNameEn',
+          'organizationBn', 'organizationEn', 'titleBn', 'titleEn',
+          'jobId', 'examType', 'examDate', 'examTime', 'seatPlanPublishedDate',
+          'status', 'isPublished', 'officialWebsiteUrl', 'circularUrl',
+          'officialPdfUrl', 'officialPdfName', 'officialNoticeImages', 'instructionsBn', 'instructionsEn',
+          'totalCenters', 'totalCandidates', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 128 && data.slug.matches('^[a-z0-9-]+$')
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
+        && data.categoryNameBn is string && data.categoryNameBn.size() >= 1 && data.categoryNameBn.size() <= 120
+        && data.categoryNameEn is string && data.categoryNameEn.size() >= 1 && data.categoryNameEn.size() <= 120
+        && data.organizationBn is string && data.organizationBn.size() >= 2 && data.organizationBn.size() <= 200
+        && data.organizationEn is string && data.organizationEn.size() >= 2 && data.organizationEn.size() <= 200
+        && data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 240
+        && data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 240
+        && (!('jobId' in data) || (data.jobId is string && data.jobId.size() <= 80))
+        && (!('examType' in data) || (data.examType is string && data.examType.size() <= 120))
+        && (!('examDate' in data) || (data.examDate is string && data.examDate.size() <= 60))
+        && (!('examTime' in data) || (data.examTime is string && data.examTime.size() <= 80))
+        && (!('seatPlanPublishedDate' in data) || (data.seatPlanPublishedDate is string && data.seatPlanPublishedDate.size() <= 60))
+        && data.status in ['published', 'upcoming', 'archived', 'draft']
+        && data.isPublished is bool
+        && (!('officialWebsiteUrl' in data) || (data.officialWebsiteUrl is string && data.officialWebsiteUrl.size() <= 500))
+        && (!('circularUrl' in data) || (data.circularUrl is string && data.circularUrl.size() <= 500))
+        && (!('officialPdfUrl' in data) || (data.officialPdfUrl is string && data.officialPdfUrl.size() <= 500))
+        && (!('officialPdfName' in data) || (data.officialPdfName is string && data.officialPdfName.size() <= 200))
+        && (!('officialNoticeImages' in data) || (data.officialNoticeImages is list && data.officialNoticeImages.size() <= 10 && (data.officialNoticeImages.size() == 0 || (data.officialNoticeImages[0] is string && data.officialNoticeImages[0].size() <= 500))))
+        && (!('instructionsBn' in data) || (data.instructionsBn is string && data.instructionsBn.size() <= 3000))
+        && (!('instructionsEn' in data) || (data.instructionsEn is string && data.instructionsEn.size() <= 3000))
+        && data.totalCenters is int && data.totalCenters >= 0 && data.totalCenters <= 50000
+        && data.totalCandidates is int && data.totalCandidates >= 0 && data.totalCandidates <= 50000000
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeatPlanRange(data, examId) {
+      return data.keys().hasAll(['examId', 'centerName', 'address', 'rollStart', 'rollEnd', 'candidateCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['examId', 'centerName', 'address', 'rollStart', 'rollEnd', 'candidateCount', 'mapsUrl', 'lat', 'lng', 'instructions', 'createdAt', 'updatedAt'])
+        && data.examId is string && data.examId == examId && data.examId.size() <= 128
+        && data.centerName is string && data.centerName.size() >= 2 && data.centerName.size() <= 240
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 400
+        && data.rollStart is int && data.rollStart >= 0 && data.rollStart <= 999999999999
+        && data.rollEnd is int && data.rollEnd >= data.rollStart && data.rollEnd <= 999999999999
+        && data.candidateCount is int && data.candidateCount >= 0 && data.candidateCount <= 10000000
+        && (!('mapsUrl' in data) || (data.mapsUrl is string && data.mapsUrl.size() <= 500))
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIndividualSeat(data, examId) {
+      return data.keys().hasAll(['examId', 'rollNumber', 'centerName', 'address', 'createdAt'])
+        && data.keys().hasOnly(['examId', 'rollNumber', 'centerName', 'address', 'roomNumber', 'mapsUrl', 'instructions', 'createdAt'])
+        && data.examId is string && data.examId == examId && data.examId.size() <= 128
+        && data.rollNumber is int && data.rollNumber >= 0 && data.rollNumber <= 999999999999
+        && data.centerName is string && data.centerName.size() >= 2 && data.centerName.size() <= 240
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 400
+        && (!('roomNumber' in data) || (data.roomNumber is string && data.roomNumber.size() <= 80))
+        && (!('mapsUrl' in data) || (data.mapsUrl is string && data.mapsUrl.size() <= 500))
+        && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUploadedDocument(data, examId) {
+      return data.keys().hasAll(['examId', 'docType', 'fileName', 'verifiedByAdmin', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['examId', 'docType', 'fileName', 'mimeType', 'sourceUrl', 'ocrExtractedCount', 'verifiedByAdmin', 'uploadedBy', 'createdAt'])
+        && data.examId is string && data.examId == examId && data.examId.size() <= 128
+        && data.docType in ['circular', 'seat_plan_pdf', 'seat_plan_image', 'csv_import']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240
+        && (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 120))
+        && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500))
+        && (!('ocrExtractedCount' in data) || (data.ocrExtractedCount is int && data.ocrExtractedCount >= 0 && data.ocrExtractedCount <= 100000))
+        && data.verifiedByAdmin is bool
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['titleBn', 'titleEn', 'bodyBn', 'type', 'isActive', 'publishedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['titleBn', 'titleEn', 'bodyBn', 'bodyEn', 'type', 'examSlug', 'isActive', 'publishedAt', 'createdAt', 'updatedAt'])
+        && data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 200
+        && data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 200
+        && data.bodyBn is string && data.bodyBn.size() >= 2 && data.bodyBn.size() <= 2000
+        && (!('bodyEn' in data) || (data.bodyEn is string && data.bodyEn.size() <= 2000))
+        && data.type in ['alert', 'notice', 'update']
+        && (!('examSlug' in data) || (data.examSlug is string && data.examSlug.size() <= 128))
+        && data.isActive is bool
+        && data.publishedAt is string && data.publishedAt.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminActivityLog(data) {
+      return data.keys().hasAll(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.adminUid is string && data.adminUid == request.auth.uid && data.adminUid.size() <= 128
+        && data.adminEmail is string && data.adminEmail.size() <= 254
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 80
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // Connection verification test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdminUser(incoming(), adminId) && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId) && isAdmin() && isValidAdminUser(incoming(), adminId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'email']);
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // Examination categories
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['slug', 'nameBn', 'nameEn', 'descriptionBn', 'descriptionEn', 'iconKey', 'organizations', 'sortOrder', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // Examinations & Seat Plan subcollections
+    match /examinations/{examId} {
+      allow get: if isValidId(examId) && (isAdmin() || resource == null || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(examId) && isAdmin() && isValidExamination(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isValidId(examId) && isAdmin() && isValidExamination(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'categoryId', 'categoryNameBn', 'categoryNameEn',
+          'organizationBn', 'organizationEn', 'titleBn', 'titleEn',
+          'jobId', 'examType', 'examDate', 'examTime', 'seatPlanPublishedDate',
+          'status', 'isPublished', 'officialWebsiteUrl', 'circularUrl',
+          'officialPdfUrl', 'officialPdfName', 'officialNoticeImages', 'instructionsBn', 'instructionsEn',
+          'totalCenters', 'totalCandidates', 'updatedAt'
+        ]);
+      allow delete: if isValidId(examId) && isAdmin();
+
+      match /ranges/{rangeId} {
+        allow get: if isValidId(examId) && isValidId(rangeId)
+          && (isAdmin() || (exists(/databases/$(database)/documents/examinations/$(examId)) && get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true));
+        allow list: if isValidId(examId)
+          && (isAdmin() || (exists(/databases/$(database)/documents/examinations/$(examId)) && get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true));
+        allow create: if isValidId(examId) && isValidId(rangeId) && isAdmin()
+          && exists(/databases/$(database)/documents/examinations/$(examId))
+          && isValidSeatPlanRange(incoming(), examId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(examId) && isValidId(rangeId) && isAdmin()
+          && isValidSeatPlanRange(incoming(), examId)
+          && incoming().examId == existing().examId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['centerName', 'address', 'rollStart', 'rollEnd', 'candidateCount', 'mapsUrl', 'lat', 'lng', 'instructions', 'updatedAt']);
+        allow delete: if isValidId(examId) && isValidId(rangeId) && isAdmin();
+      }
+
+      match /individual_seats/{seatId} {
+        allow get: if isValidId(examId) && isValidId(seatId)
+          && (isAdmin() || (exists(/databases/$(database)/documents/examinations/$(examId)) && get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true));
+        allow list: if isValidId(examId)
+          && (isAdmin() || (exists(/databases/$(database)/documents/examinations/$(examId)) && get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true));
+        allow create: if isValidId(examId) && isValidId(seatId) && isAdmin()
+          && exists(/databases/$(database)/documents/examinations/$(examId))
+          && isValidIndividualSeat(incoming(), examId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(examId) && isValidId(seatId) && isAdmin()
+          && isValidIndividualSeat(incoming(), examId)
+          && incoming().examId == existing().examId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['rollNumber', 'centerName', 'address', 'roomNumber', 'mapsUrl', 'instructions']);
+        allow delete: if isValidId(examId) && isValidId(seatId) && isAdmin();
+      }
+
+      match /documents/{docId} {
+        allow get: if isValidId(examId) && isValidId(docId)
+          && (isAdmin() || ((resource == null || existing().verifiedByAdmin == true) && exists(/databases/$(database)/documents/examinations/$(examId)) && get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true));
+        allow list: if isValidId(examId)
+          && (isAdmin() || (existing().verifiedByAdmin == true && exists(/databases/$(database)/documents/examinations/$(examId)) && get(/databases/$(database)/documents/examinations/$(examId)).data.isPublished == true));
+        allow create: if isValidId(examId) && isValidId(docId) && isAdmin()
+          && exists(/databases/$(database)/documents/examinations/$(examId))
+          && isValidUploadedDocument(incoming(), examId)
+          && incoming().uploadedBy == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(examId) && isValidId(docId) && isAdmin()
+          && isValidUploadedDocument(incoming(), examId)
+          && incoming().examId == existing().examId
+          && incoming().uploadedBy == existing().uploadedBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'sourceUrl', 'ocrExtractedCount', 'verifiedByAdmin']);
+        allow delete: if isValidId(examId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // Announcements / Important Info
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (isAdmin() || resource == null || existing().isActive == true);
+      allow list: if isAdmin() || existing().isActive == true;
+      allow create: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['titleBn', 'titleEn', 'bodyBn', 'bodyEn', 'type', 'examSlug', 'isActive', 'publishedAt', 'updatedAt']);
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    // Admin activity logs (immutable audit trail)
+    match /admin_activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAdminActivityLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

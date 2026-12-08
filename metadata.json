@@ -1,0 +1,6 @@
+{
+  "name": "SEATKHOJ BD (সিটখোঁজ বিডি)",
+  "description": "বাংলাদেশের সকল পরীক্ষার স্মার্ট সিট প্ল্যান সার্চ প্ল্যাটফর্ম। রোল নম্বর দিয়ে মুহূর্তেই খুঁজে নিন আপনার পরীক্ষার কেন্দ্র ও সম্পূর্ণ ঠিকানা।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

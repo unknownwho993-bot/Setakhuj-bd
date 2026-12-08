@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "editor"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Examination category such as Government Jobs, Bank Recruitment, University Admission, etc.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "nameBn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "descriptionBn": { "type": "string", "maxLength": 400 },
+        "descriptionEn": { "type": "string", "maxLength": 400 },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "organizations": { "type": "array" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "nameBn", "nameEn", "organizations", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Examination": {
+      "title": "Examination",
+      "description": "A specific examination with schedule, organization, status, and instructions.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "categoryNameBn": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "categoryNameEn": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "organizationBn": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "organizationEn": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "jobId": { "type": "string", "maxLength": 80 },
+        "examType": { "type": "string", "maxLength": 120 },
+        "examDate": { "type": "string", "maxLength": 60 },
+        "examTime": { "type": "string", "maxLength": 80 },
+        "seatPlanPublishedDate": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["published", "upcoming", "archived", "draft"] },
+        "isPublished": { "type": "boolean" },
+        "officialWebsiteUrl": { "type": "string", "maxLength": 500 },
+        "circularUrl": { "type": "string", "maxLength": 500 },
+        "officialPdfUrl": { "type": "string", "maxLength": 500 },
+        "officialPdfName": { "type": "string", "maxLength": 200 },
+        "officialNoticeImages": { "type": "array" },
+        "instructionsBn": { "type": "string", "maxLength": 3000 },
+        "instructionsEn": { "type": "string", "maxLength": 3000 },
+        "totalCenters": { "type": "integer" },
+        "totalCandidates": { "type": "integer" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "categoryId",
+        "categoryNameBn",
+        "categoryNameEn",
+        "organizationBn",
+        "organizationEn",
+        "titleBn",
+        "titleEn",
+        "status",
+        "isPublished",
+        "totalCenters",
+        "totalCandidates",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SeatPlanRange": {
+      "title": "SeatPlanRange",
+      "description": "Contiguous roll number range mapped to an examination center.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "centerName": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "rollStart": { "type": "integer" },
+        "rollEnd": { "type": "integer" },
+        "candidateCount": { "type": "integer" },
+        "mapsUrl": { "type": "string", "maxLength": 500 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "centerName", "address", "rollStart", "rollEnd", "candidateCount", "createdAt", "updatedAt"]
+    },
+    "IndividualSeat": {
+      "title": "IndividualSeat",
+      "description": "Individual roll number assignment to an examination center and room.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rollNumber": { "type": "integer" },
+        "centerName": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "roomNumber": { "type": "string", "maxLength": 80 },
+        "mapsUrl": { "type": "string", "maxLength": 500 },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "rollNumber", "centerName", "address", "createdAt"]
+    },
+    "UploadedDocument": {
+      "title": "UploadedDocument",
+      "description": "Reference metadata for official circulars, CSV files, and OCR source seat plan documents.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "docType": { "type": "string", "enum": ["circular", "seat_plan_pdf", "seat_plan_image", "csv_import"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "ocrExtractedCount": { "type": "integer" },
+        "verifiedByAdmin": { "type": "boolean" },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "docType", "fileName", "verifiedByAdmin", "uploadedBy", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Public examination notice or latest seat plan alert.",
+      "type": "object",
+      "properties": {
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "bodyBn": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "bodyEn": { "type": "string", "maxLength": 2000 },
+        "type": { "type": "string", "enum": ["alert", "notice", "update"] },
+        "examSlug": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "publishedAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleBn", "titleEn", "bodyBn", "type", "isActive", "publishedAt", "createdAt", "updatedAt"]
+    },
+    "SearchLog": {
+      "title": "SearchLog",
+      "description": "Privacy-preserving search metric log without candidate PII.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "examTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "found": { "type": "boolean" },
+        "searchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "examTitle", "found", "searchedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Immutable administrative audit log entry.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin authorization records."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Examination categories and affiliated organizations."
+    },
+    "/examinations/{examId}": {
+      "schema": { "$ref": "#/entities/Examination" },
+      "description": "Published, upcoming, archived, and draft examinations."
+    },
+    "/examinations/{examId}/ranges/{rangeId}": {
+      "schema": { "$ref": "#/entities/SeatPlanRange" },
+      "description": "Roll number ranges for an examination."
+    },
+    "/examinations/{examId}/individual_seats/{seatId}": {
+      "schema": { "$ref": "#/entities/IndividualSeat" },
+      "description": "Individual roll number assignments for an examination."
+    },
+    "/examinations/{examId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/UploadedDocument" },
+      "description": "Uploaded source documents and verification status for an examination."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Important notices and seat plan updates."
+    },
+    "/search_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SearchLog" },
+      "description": "Anonymous search counter events."
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Audit log of admin operations."
+    }
+  }
+}
