@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Moon, Shield, Sun } from 'lucide-react';
+import { Globe, Moon, Shield, Sun, Users } from 'lucide-react';
 import { copy } from '../lib/i18n';
 import { Language } from '../types/seatkhoj';
 
@@ -10,6 +10,7 @@ interface FooterProps {
   darkMode: boolean;
   onToggleDark: () => void;
   isAdminSignedIn: boolean;
+  visitCount: number | null;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -19,6 +20,7 @@ export const Footer: React.FC<FooterProps> = ({
   darkMode,
   onToggleDark,
   isAdminSignedIn,
+  visitCount,
 }) => {
   const t = copy[lang];
 
@@ -34,6 +36,18 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {visitCount !== null && (
+              <div
+                aria-label={lang === 'bn' ? 'মোট ভিজিটর সংখ্যা' : 'Total site visits'}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 min-h-[42px] whitespace-nowrap"
+              >
+                <Users className="w-4 h-4 text-[#0D9488]" />
+                <span>{lang === 'bn' ? 'মোট ভিজিটর:' : 'Total Visits:'}</span>
+                <span className="font-mono-num font-bold text-[#0B1F3A] dark:text-white">
+                  {lang === 'bn' ? visitCount.toLocaleString('bn-BD') : visitCount.toLocaleString()}
+                </span>
+              </div>
+            )}
             <button
               type="button"
               onClick={onToggleLang}

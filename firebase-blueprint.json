@@ -179,6 +179,16 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["adminUid", "adminEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "SiteMetrics": {
+      "title": "SiteMetrics",
+      "description": "Public aggregate platform metrics such as total visitor count (no PII).",
+      "type": "object",
+      "properties": {
+        "totalVisits": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalVisits", "updatedAt"]
     }
   },
   "firestore": {
@@ -217,6 +227,10 @@
     "/admin_activity_logs/{logId}": {
       "schema": { "$ref": "#/entities/AdminActivityLog" },
       "description": "Audit log of admin operations."
+    },
+    "/site_metrics/{metricId}": {
+      "schema": { "$ref": "#/entities/SiteMetrics" },
+      "description": "Aggregate public visitor counter."
     }
   }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { Loader2 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -16,6 +16,7 @@ import {
   fetchAnnouncements,
   fetchCategories,
   fetchPublishedExaminations,
+  recordAndFetchSiteVisits,
 } from './lib/seatPlanService';
 import { Announcement, Category, Examination, Language } from './types/seatkhoj';
 
@@ -48,7 +49,9 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [examinations, setExaminations] = useState<Examination[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [visitCount, setVisitCount] = useState<number | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
+  const visitTrackedRef = useRef(false);
 
   const loadPublicCatalog = useCallback(async () => {
     try {
@@ -68,6 +71,16 @@ export default function App() {
   useEffect(() => {
     loadPublicCatalog();
   }, [loadPublicCatalog]);
+
+  useEffect(() => {
+    if (visitTrackedRef.current) return;
+    visitTrackedRef.current = true;
+    recordAndFetchSiteVisits().then((count) => {
+      if (count !== null) {
+        setVisitCount(count);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -249,6 +262,7 @@ export default function App() {
           darkMode={darkMode}
           onToggleDark={() => setDarkMode((prev) => !prev)}
           isAdminSignedIn={isAdminSignedIn}
+          visitCount={visitCount}
         />
         <MobileBottomNav
           currentPath={location.pathname}

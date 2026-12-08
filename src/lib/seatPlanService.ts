@@ -7,6 +7,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -1214,3 +1215,57 @@ export async function deleteAnnouncement(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+const VISIT_SESSION_KEY = 'seatkhoj_visit_counted_v1';
+
+export async function recordAndFetchSiteVisits(): Promise<number | null> {
+  const ref = doc(db, 'site_metrics', 'visitors');
+
+  let alreadyCounted = false;
+  try {
+    alreadyCounted = sessionStorage.getItem(VISIT_SESSION_KEY) === '1';
+  } catch {
+    alreadyCounted = false;
+  }
+
+  try {
+    if (alreadyCounted) {
+      const snap = await getDoc(ref);
+      return snap.exists() ? Number(snap.data().totalVisits ?? 0) : null;
+    }
+
+    const updatedCount = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        tx.set(ref, {
+          totalVisits: 1,
+          updatedAt: serverTimestamp(),
+        });
+        return 1;
+      }
+      const current = Number(snap.data().totalVisits ?? 0);
+      const next = current + 1;
+      tx.update(ref, {
+        totalVisits: next,
+        updatedAt: serverTimestamp(),
+      });
+      return next;
+    });
+
+    try {
+      sessionStorage.setItem(VISIT_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage failures
+    }
+    return updatedCount;
+  } catch (error) {
+    console.warn('Site visit counter fallback:', error);
+    try {
+      const snap = await getDoc(ref);
+      return snap.exists() ? Number(snap.data().totalVisits ?? 0) : null;
+    } catch {
+      return null;
+    }
+  }
+}
+

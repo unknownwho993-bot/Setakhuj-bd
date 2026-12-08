@@ -175,6 +175,13 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidSiteMetrics(data) {
+      return data.keys().hasAll(['totalVisits', 'updatedAt'])
+        && data.keys().hasOnly(['totalVisits', 'updatedAt'])
+        && data.totalVisits is int && data.totalVisits >= 1
+        && data.updatedAt is timestamp;
+    }
+
     // Connection verification test doc
     match /test/connection {
       allow get: if true;
@@ -304,6 +311,23 @@ service cloud.firestore {
       allow create: if isValidId(logId) && isAdmin() && isValidAdminActivityLog(incoming())
         && incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Aggregate public site visitor counter (no PII; strict +1 increment only)
+    match /site_metrics/{metricId} {
+      allow get: if isValidId(metricId) && metricId == 'visitors';
+      allow list: if false;
+      allow create: if isValidId(metricId) && metricId == 'visitors'
+        && isValidSiteMetrics(incoming())
+        && incoming().totalVisits == 1
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(metricId) && metricId == 'visitors'
+        && isValidSiteMetrics(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'updatedAt'])
+        && existing().totalVisits is int
+        && incoming().totalVisits == existing().totalVisits + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }
