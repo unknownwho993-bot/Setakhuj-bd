@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -25,13 +24,17 @@ import {
   Mail,
   Megaphone,
   Plus,
-  RefreshCw,
   ScanText,
   Shield,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { auth, googleAuthProvider, PRIMARY_ADMIN_EMAIL } from '../lib/firebase';
+import {
+  auth,
+  googleAuthProvider,
+  isAuthorizedAdminEmail,
+  PRIMARY_ADMIN_EMAIL,
+} from '../lib/firebase';
 import { normalizeRollInput } from '../lib/i18n';
 import {
   bulkImportSeatPlanRanges,
@@ -72,7 +75,6 @@ interface AdminDashboardProps {
   user: User | null;
   lang: Language;
   onDataChanged: () => void;
-  onUserReloaded?: () => void;
 }
 
 type AdminTab = 'overview' | 'exams' | 'seat-plans' | 'categories' | 'announcements';
@@ -92,11 +94,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   lang,
   onDataChanged,
-  onUserReloaded,
 }) => {
-  const isAuthorizedAdmin =
-    Boolean(user?.emailVerified) &&
-    user?.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
+  const isAuthorizedAdmin = isAuthorizedAdminEmail(user?.email);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [loading, setLoading] = useState(false);
@@ -106,8 +105,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authSubmitting, setAuthSubmitting] = useState(false);
-  const [verificationResending, setVerificationResending] = useState(false);
-  const [verificationChecking, setVerificationChecking] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -299,6 +296,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           : 'Too many attempts. Please wait a few minutes and try again.';
       case 'auth/popup-closed-by-user':
         return lang === 'bn' ? 'সাইন-ইন পপআপ বন্ধ করা হয়েছে।' : 'Sign-in popup was closed.';
+      case 'auth/unauthorized-domain':
+        return lang === 'bn'
+          ? 'এই ডোমেইনে Google পপআপ অনুমোদিত নয়। অনুগ্রহ করে উপরের ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।'
+          : 'Google popup is not authorized on this domain. Please sign in using Email & Password above.';
+      case 'auth/network-request-failed':
+        return lang === 'bn'
+          ? 'ইন্টারনেট সংযোগে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+          : 'Network error. Please check your connection and try again.';
       default:
         return err instanceof Error
           ? err.message
@@ -374,48 +379,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleResendVerification = async () => {
-    if (!user) return;
-    setAuthError(null);
-    setAuthInfoMsg(null);
-    setVerificationResending(true);
-    try {
-      await sendEmailVerification(user);
-      setAuthInfoMsg(
-        lang === 'bn'
-          ? `${user.email} ঠিকানায় নতুন ভেরিফিকেশন ইমেইল পাঠানো হয়েছে।`
-          : `Verification email resent to ${user.email}.`
-      );
-    } catch (err) {
-      setAuthError(mapAuthError(err));
-    } finally {
-      setVerificationResending(false);
-    }
-  };
-
-  const handleRefreshVerification = async () => {
-    if (!user) return;
-    setAuthError(null);
-    setAuthInfoMsg(null);
-    setVerificationChecking(true);
-    try {
-      await user.reload();
-      await user.getIdToken(true);
-      onUserReloaded?.();
-      if (!user.emailVerified) {
-        setAuthError(
-          lang === 'bn'
-            ? 'ইমেইল এখনো ভেরিফাই হয়নি। অনুগ্রহ করে ইনবক্স থেকে ভেরিফিকেশন লিংকে ক্লিক করে আবার চেষ্টা করুন।'
-            : 'Email is not verified yet. Please click the verification link in your inbox first.'
-        );
-      }
-    } catch (err) {
-      setAuthError(mapAuthError(err));
-    } finally {
-      setVerificationChecking(false);
-    }
-  };
-
   const handleSeedDatabase = async () => {
     if (!user) return;
     setSeeding(true);
@@ -439,7 +402,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const needsBcs51Sync =
-    isSeeded && !exams.some((e) => e.id === 'bpsc-51st-bcs-special-2026');
+    isSeeded &&
+    (!exams.some((e) => e.id === 'bsc-officer-general-26102') ||
+      !exams.some((e) => e.id === 'bpsc-51st-bcs-special-2026'));
 
   const handleSyncNewExams = async () => {
     if (!user) return;
@@ -449,7 +414,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await syncNewVerifiedExamsToFirestore(user.uid, user.email || PRIMARY_ADMIN_EMAIL);
       setBannerMsg({
         type: 'success',
-        text: '৫১তম বি.সি.এস. (বিশেষ) পরীক্ষা-২০২৬ (২৫টি কেন্দ্র ও ৪৪,৬৩৪ পরীক্ষার্থী) সফলভাবে Firestore ডাটাবেসে সিঙ্ক হয়েছে।',
+        text: 'অফিসার (সাধারণ) Job ID-26102 (৩২টি কেন্দ্র ও ১,০৪,৪৮৪ পরীক্ষার্থী) এবং ৫১তম বিসিএস বিশেষ সফলভাবে Firestore ডাটাবেসে সিঙ্ক হয়েছে।',
       });
       await loadAdminData();
       onDataChanged();
@@ -602,74 +567,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold rounded-xl transition-colors cursor-pointer min-h-[44px]"
           >
             {lang === 'bn' ? 'Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন' : 'Continue with Google'}
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  if (
-    user.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase() &&
-    !user.emailVerified
-  ) {
-    return (
-      <main className="max-w-lg mx-auto px-4 py-12 sm:py-16">
-        <div className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900 rounded-2xl p-6 sm:p-8 text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#1D4ED8] flex items-center justify-center">
-            <Mail className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-            {lang === 'bn' ? 'ইমেইল ভেরিফিকেশন প্রয়োজন' : 'Verify Your Admin Email'}
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            {lang === 'bn'
-              ? `নিরাপত্তার স্বার্থে ড্যাশবোর্ডে প্রবেশের আগে আপনার ইমেইল (${user.email}) ভেরিফাই করতে হবে। অনুগ্রহ করে ইনবক্স বা স্প্যাম ফোল্ডার থেকে ভেরিফিকেশন লিংকে ক্লিক করুন।`
-              : `Please verify your email (${user.email}) via the link sent to your inbox before accessing the Admin Dashboard.`}
-          </p>
-
-          {authError && (
-            <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 p-3 rounded-xl">
-              {authError}
-            </div>
-          )}
-          {authInfoMsg && (
-            <div className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 p-3 rounded-xl">
-              {authInfoMsg}
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={handleRefreshVerification}
-              disabled={verificationChecking}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F3A] hover:bg-[#132F54] text-white text-sm font-semibold rounded-xl cursor-pointer min-h-[44px]"
-            >
-              {verificationChecking ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <RefreshCw className="w-4 h-4" />
-              )}
-              <span>{lang === 'bn' ? 'ভেরিফাই করেছি — রিফ্রেশ' : "I've Verified — Refresh"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResendVerification}
-              disabled={verificationResending}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold rounded-xl cursor-pointer min-h-[44px]"
-            >
-              {verificationResending && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{lang === 'bn' ? 'আবার ইমেইল পাঠান' : 'Resend Link'}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => signOut(auth)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer pt-1"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>{lang === 'bn' ? 'সাইন আউট' : 'Sign Out'}</span>
           </button>
         </div>
       </main>
@@ -1378,8 +1275,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
               <span>
                 {lang === 'bn'
-                  ? '৫১তম বিসিএস (বিশেষ) সিঙ্ক করুন'
-                  : 'Sync 51st BCS (Special) to Firestore'}
+                  ? 'নতুন পরীক্ষা (Job ID 26102) সিঙ্ক করুন'
+                  : 'Sync Officer (26102) & Verified Exams'}
               </span>
             </button>
           )}
@@ -1500,10 +1397,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h2 className="text-sm font-bold text-teal-900 dark:text-teal-300">
-                      নতুন যাচাইকৃত পরীক্ষা সিঙ্ক করার জন্য প্রস্তুত: ৫১তম বি.সি.এস. (বিশেষ) পরীক্ষা-২০২৬
+                      নতুন যাচাইকৃত পরীক্ষা সিঙ্ক করার জন্য প্রস্তুত: অফিসার (সাধারণ) Job ID-26102
                     </h2>
                     <p className="text-xs text-teal-800 dark:text-teal-400">
-                      বিদ্যমান ডাটাবেস অপরিবর্তিত রেখে ডেন্টাল ও মেডিকেল সায়েন্সের ২৫টি কেন্দ্র (৪৪,৬৩৪ পরীক্ষার্থী) ও বিজ্ঞপ্তি Firestore-এ যোগ করুন।
+                      বিদ্যমান ডাটাবেস অপরিবর্তিত রেখে ৭ ব্যাংক ও ২ আর্থিক প্রতিষ্ঠানের ৩২টি কেন্দ্র (১,০৪,৪৮৪ পরীক্ষার্থী) ও বিজ্ঞপ্তি Firestore-এ যোগ করুন।
                     </p>
                   </div>
                   <button

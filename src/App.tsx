@@ -11,7 +11,7 @@ import { Header } from './components/Header';
 import { HomePage } from './components/HomePage';
 import { AboutPage, ImportantInfoPage } from './components/InfoAndAboutPages';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { auth, PRIMARY_ADMIN_EMAIL } from './lib/firebase';
+import { auth, isAuthorizedAdminEmail } from './lib/firebase';
 import {
   fetchAnnouncements,
   fetchCategories,
@@ -45,7 +45,6 @@ export default function App() {
   });
 
   const [user, setUser] = useState<User | null>(null);
-  const [, setAuthTick] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [examinations, setExaminations] = useState<Examination[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -122,9 +121,7 @@ export default function App() {
     }
   }, []);
 
-  const isAdminSignedIn =
-    Boolean(user?.emailVerified) &&
-    user?.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase();
+  const isAdminSignedIn = isAuthorizedAdminEmail(user?.email);
 
   const renderPage = () => {
     if (initialLoading) {
@@ -229,7 +226,6 @@ export default function App() {
           user={user}
           lang={lang}
           onDataChanged={loadPublicCatalog}
-          onUserReloaded={() => setAuthTick((t) => t + 1)}
         />
       );
     }

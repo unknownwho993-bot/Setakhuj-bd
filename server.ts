@@ -11,7 +11,10 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const ADMIN_EMAIL = 'rofiqkhan333bd@gmail.com';
+const ADMIN_EMAILS = new Set([
+  'unknownwho993@gmail.com',
+  'rofiqkhan333bd@gmail.com',
+]);
 
 app.set('trust proxy', true);
 app.use(express.json({ limit: '16mb' }));
@@ -116,7 +119,10 @@ async function verifyFirebaseAdminToken(req: Request): Promise<{ uid: string; em
       users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
     };
     const user = data.users?.[0];
-    if (!user || !user.localId || !user.email || !user.emailVerified) {
+    if (!user || !user.localId || !user.email) {
+      return null;
+    }
+    if (!ADMIN_EMAILS.has(user.email.trim().toLowerCase())) {
       return null;
     }
     return { uid: user.localId, email: user.email };
@@ -193,7 +199,7 @@ app.post(
   createRateLimiter(15, 60_000),
   async (req: Request, res: Response) => {
     const caller = await verifyFirebaseAdminToken(req);
-    if (!caller || caller.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+    if (!caller || !ADMIN_EMAILS.has(caller.email.trim().toLowerCase())) {
       return res.status(403).json({
         error: 'অনুমোদিত অ্যাডমিন অ্যাকাউন্ট দিয়ে সাইন ইন করা প্রয়োজন।',
       });

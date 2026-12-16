@@ -9,7 +9,16 @@ export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const PRIMARY_ADMIN_EMAIL = 'rofiqkhan333bd@gmail.com';
+export const PRIMARY_ADMIN_EMAIL = 'unknownwho993@gmail.com';
+export const ADMIN_EMAILS = [
+  'unknownwho993@gmail.com',
+  'rofiqkhan333bd@gmail.com',
+];
+
+export function isAuthorizedAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}
 
 export enum OperationType {
   CREATE = 'create',

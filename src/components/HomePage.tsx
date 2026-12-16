@@ -86,7 +86,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const totalCandidates = examinations.reduce((sum, e) => sum + (e.totalCandidates || 0), 0);
 
   const [selectedExamId, setSelectedExamId] = useState<string>(
-    searchableExams[0]?.id ?? 'bangladesh-bank-ad-ict-328'
+    searchableExams[0]?.id ?? 'bsc-officer-general-26102'
   );
   const [rollInput, setRollInput] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -300,6 +300,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                     : 'Supports English & Bengali digits (e.g., 102500 or 51100500)'}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickSample('bsc-officer-general-26102', '300500')}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'bn' ? 'অফিসার (২৬১০২): 300500' : 'Job ID 26102: 300500'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleQuickSample('bangladesh-bank-ad-ict-328', '102500')}

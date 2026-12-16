@@ -86,6 +86,20 @@ export async function fetchCategories(): Promise<Category[]> {
   }
 }
 
+function sortExaminationsPriority(list: Examination[]): Examination[] {
+  const priorityOrder = new Map(INITIAL_EXAMINATIONS.map((e, idx) => [e.id, idx]));
+  return [...list].sort((a, b) => {
+    if (a.id === 'bsc-officer-general-26102') return -1;
+    if (b.id === 'bsc-officer-general-26102') return 1;
+    const pa = priorityOrder.get(a.id);
+    const pb = priorityOrder.get(b.id);
+    if (pa !== undefined && pb !== undefined) return pa - pb;
+    if (pa !== undefined) return 1;
+    if (pb !== undefined) return -1;
+    return 0;
+  });
+}
+
 export async function fetchPublishedExaminations(): Promise<Examination[]> {
   try {
     const snap = await getDocs(
@@ -98,12 +112,14 @@ export async function fetchPublishedExaminations(): Promise<Examination[]> {
       id: d.id,
       ...(d.data() as Omit<Examination, 'id'>),
     }));
-    // Ensure newly added verified dataset exams (e.g. 51st BCS Special) remain accessible even before admin re-sync
+    // Ensure newly added verified dataset exams remain accessible even before admin re-sync
     const existingIds = new Set(firestoreExams.map((e) => e.id));
     const newlyAdded = INITIAL_EXAMINATIONS.filter(
-      (e) => e.id === 'bpsc-51st-bcs-special-2026' && !existingIds.has(e.id)
+      (e) =>
+        (e.id === 'bsc-officer-general-26102' || e.id === 'bpsc-51st-bcs-special-2026') &&
+        !existingIds.has(e.id)
     );
-    return [...newlyAdded, ...firestoreExams];
+    return sortExaminationsPriority([...newlyAdded, ...firestoreExams]);
   } catch (error) {
     console.warn('Using verified fallback examinations:', error);
     return INITIAL_EXAMINATIONS;
@@ -114,7 +130,8 @@ export async function fetchAllExaminationsAdmin(): Promise<Examination[]> {
   const path = 'examinations';
   try {
     const snap = await getDocs(query(collection(db, path), limit(200)));
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Examination, 'id'>) }));
+    const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Examination, 'id'>) }));
+    return sortExaminationsPriority(list);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -224,9 +241,17 @@ export async function fetchAnnouncements(includeInactive = false): Promise<Annou
     if (!includeInactive) {
       const ids = new Set(firestoreAnns.map((a) => a.id));
       const newVerified = INITIAL_ANNOUNCEMENTS.filter(
-        (a) => a.id === 'bpsc-51st-bcs-special-notice' && !ids.has(a.id)
+        (a) =>
+          (a.id === 'bsc-officer-general-26102-notice' ||
+            a.id === 'bpsc-51st-bcs-special-notice') &&
+          !ids.has(a.id)
       );
-      return [...newVerified, ...firestoreAnns];
+      const combined = [...newVerified, ...firestoreAnns];
+      return combined.sort((a, b) => {
+        if (a.id === 'bsc-officer-general-26102-notice') return -1;
+        if (b.id === 'bsc-officer-general-26102-notice') return 1;
+        return 0;
+      });
     }
     return firestoreAnns;
   } catch {
@@ -685,75 +710,87 @@ export async function seedFirestoreDatabase(adminUid: string, adminEmail: string
   }
 }
 
-// Non-destructive sync for newly added verified exams (e.g., 51st BCS Special 2026) when Firestore was seeded earlier
+// Non-destructive sync for newly added verified exams when Firestore was seeded earlier
 export async function syncNewVerifiedExamsToFirestore(
   adminUid: string,
   adminEmail: string
 ): Promise<void> {
   try {
-    const targetExamId = 'bpsc-51st-bcs-special-2026';
-    const exam = INITIAL_EXAMINATIONS.find((e) => e.id === targetExamId);
-    if (!exam) return;
+    const syncPairs: Array<{ examId: string; announcementId: string }> = [
+      {
+        examId: 'bsc-officer-general-26102',
+        announcementId: 'bsc-officer-general-26102-notice',
+      },
+      {
+        examId: 'bpsc-51st-bcs-special-2026',
+        announcementId: 'bpsc-51st-bcs-special-notice',
+      },
+    ];
 
     const batch = writeBatch(db);
-    batch.set(doc(db, 'examinations', exam.id), {
-      slug: exam.slug,
-      categoryId: exam.categoryId,
-      categoryNameBn: exam.categoryNameBn,
-      categoryNameEn: exam.categoryNameEn,
-      organizationBn: exam.organizationBn,
-      organizationEn: exam.organizationEn,
-      titleBn: exam.titleBn,
-      titleEn: exam.titleEn,
-      jobId: exam.jobId ?? '',
-      examType: exam.examType ?? '',
-      examDate: exam.examDate ?? '',
-      examTime: exam.examTime ?? '',
-      seatPlanPublishedDate: exam.seatPlanPublishedDate ?? '',
-      status: exam.status,
-      isPublished: exam.isPublished,
-      officialWebsiteUrl: exam.officialWebsiteUrl ?? '',
-      circularUrl: exam.circularUrl ?? '',
-      officialPdfName: exam.officialPdfName ?? '',
-      officialNoticeImages: exam.officialNoticeImages ?? [],
-      instructionsBn: exam.instructionsBn ?? '',
-      instructionsEn: exam.instructionsEn ?? '',
-      totalCenters: exam.totalCenters,
-      totalCandidates: exam.totalCandidates,
-      createdBy: adminUid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    for (const pair of syncPairs) {
+      const exam = INITIAL_EXAMINATIONS.find((e) => e.id === pair.examId);
+      if (!exam) continue;
 
-    const targetRanges = INITIAL_RANGES.filter((r) => r.examId === targetExamId);
-    for (const range of targetRanges) {
-      batch.set(doc(db, 'examinations', targetExamId, 'ranges', range.id), {
-        examId: range.examId,
-        centerName: range.centerName,
-        address: range.address,
-        rollStart: range.rollStart,
-        rollEnd: range.rollEnd,
-        candidateCount: range.candidateCount,
-        instructions: range.instructions ?? '',
+      batch.set(doc(db, 'examinations', exam.id), {
+        slug: exam.slug,
+        categoryId: exam.categoryId,
+        categoryNameBn: exam.categoryNameBn,
+        categoryNameEn: exam.categoryNameEn,
+        organizationBn: exam.organizationBn,
+        organizationEn: exam.organizationEn,
+        titleBn: exam.titleBn,
+        titleEn: exam.titleEn,
+        jobId: exam.jobId ?? '',
+        examType: exam.examType ?? '',
+        examDate: exam.examDate ?? '',
+        examTime: exam.examTime ?? '',
+        seatPlanPublishedDate: exam.seatPlanPublishedDate ?? '',
+        status: exam.status,
+        isPublished: exam.isPublished,
+        officialWebsiteUrl: exam.officialWebsiteUrl ?? '',
+        circularUrl: exam.circularUrl ?? '',
+        officialPdfName: exam.officialPdfName ?? '',
+        officialNoticeImages: exam.officialNoticeImages ?? [],
+        instructionsBn: exam.instructionsBn ?? '',
+        instructionsEn: exam.instructionsEn ?? '',
+        totalCenters: exam.totalCenters,
+        totalCandidates: exam.totalCandidates,
+        createdBy: adminUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    }
 
-    const ann = INITIAL_ANNOUNCEMENTS.find((a) => a.id === 'bpsc-51st-bcs-special-notice');
-    if (ann) {
-      batch.set(doc(db, 'announcements', ann.id), {
-        titleBn: ann.titleBn,
-        titleEn: ann.titleEn,
-        bodyBn: ann.bodyBn,
-        bodyEn: ann.bodyEn ?? '',
-        type: ann.type,
-        examSlug: ann.examSlug ?? '',
-        isActive: ann.isActive,
-        publishedAt: ann.publishedAt,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const targetRanges = INITIAL_RANGES.filter((r) => r.examId === pair.examId);
+      for (const range of targetRanges) {
+        batch.set(doc(db, 'examinations', pair.examId, 'ranges', range.id), {
+          examId: range.examId,
+          centerName: range.centerName,
+          address: range.address,
+          rollStart: range.rollStart,
+          rollEnd: range.rollEnd,
+          candidateCount: range.candidateCount,
+          instructions: range.instructions ?? '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const ann = INITIAL_ANNOUNCEMENTS.find((a) => a.id === pair.announcementId);
+      if (ann) {
+        batch.set(doc(db, 'announcements', ann.id), {
+          titleBn: ann.titleBn,
+          titleEn: ann.titleEn,
+          bodyBn: ann.bodyBn,
+          bodyEn: ann.bodyEn ?? '',
+          type: ann.type,
+          examSlug: ann.examSlug ?? '',
+          isActive: ann.isActive,
+          publishedAt: ann.publishedAt,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     }
 
     await batch.commit();
@@ -762,8 +799,8 @@ export async function syncNewVerifiedExamsToFirestore(
       adminEmail,
       'SYNC_VERIFIED_EXAM',
       'examination',
-      targetExamId,
-      'Synced 51st BCS (Special) 2026 examination with 25 centers (44,634 candidates) and official notice.'
+      'bsc-officer-general-26102',
+      'Synced 7 Banks & 2 FIs Officer (General) Job ID-26102 (32 centers, 104,484 candidates) and 51st BCS (Special) 2026 to Firestore.'
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'sync_verified_exam');
